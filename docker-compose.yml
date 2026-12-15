@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ads_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ads_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ads_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ads_analyzer}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ads_user} -d ${POSTGRES_DB:-ads_analyzer}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mongo:
+    image: mongo:7
+    container_name: ads_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ads_backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ads_user}:${POSTGRES_PASSWORD:-ads_password}@postgres:5432/${POSTGRES_DB:-ads_analyzer}
+      MONGO_URI: mongodb://mongo:27017
+      MONGO_DB: ${MONGO_DB:-ads_analyzer_logs}
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:8000
+    container_name: ads_frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  mongo_data:
